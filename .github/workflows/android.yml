@@ -2,6 +2,10 @@ name: Android Build
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
 
 permissions:
   contents: write
@@ -18,8 +22,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Install Gradle 8.11.1
+        run: |
+          curl -sSL --retry 3 -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+          unzip -q /tmp/gradle.zip -d "$HOME/gradle"
+          echo "$HOME/gradle/gradle-8.11.1/bin" >> "$GITHUB_PATH"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -27,16 +34,15 @@ jobs:
       - name: Install platform & build-tools
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
-      - name: Download bundled assets (dictionaries, images, gradle wrapper)
+      - name: Restore bundled assets (dictionaries, images)
         run: |
           curl -L --fail --retry 3 -o /tmp/vocap_assets.zip "https://aka.doubaocdn.com/s/UQip7X0ube"
           unzip -o -q /tmp/vocap_assets.zip -d android
-          chmod +x android/gradlew
 
       - name: Build Debug APK
         run: |
           cd android
-          ./gradlew assembleDebug --no-daemon
+          gradle assembleDebug --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
