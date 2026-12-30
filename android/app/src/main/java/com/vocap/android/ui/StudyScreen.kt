@@ -1,7 +1,17 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@file:OptIn(
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+)
 
 package com.vocap.android.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,15 +33,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.Backspace
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -44,8 +65,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
@@ -54,14 +79,24 @@ import com.vocap.android.data.StudyItem
 import com.vocap.android.data.StudySession
 import com.vocap.android.data.Word
 import com.vocap.android.ui.components.ExampleCard
+import com.vocap.android.ui.components.HLine
 import com.vocap.android.ui.components.MeaningCard
+import com.vocap.android.ui.components.PrefCard
+import com.vocap.android.ui.components.PrefRow
+import com.vocap.android.ui.components.SwitchRow
 import com.vocap.android.ui.components.VocapPrimaryButton
-import com.vocap.android.ui.theme.ErrorRed
+import com.vocap.android.ui.components.bouncyClick
+import com.vocap.android.ui.components.toast
+import com.vocap.android.ui.theme.Bg
+import com.vocap.android.ui.theme.Card
+import com.vocap.android.ui.theme.Card2
+import com.vocap.android.ui.theme.Divider
+import com.vocap.android.ui.theme.GreenAccent
 import com.vocap.android.ui.theme.Ink
 import com.vocap.android.ui.theme.InkSub
-import com.vocap.android.ui.theme.VocapGreen
-import com.vocap.android.ui.theme.VocapGreenDark
-import com.vocap.android.ui.theme.VocapGreenSoft
+import com.vocap.android.ui.theme.Orange
+import com.vocap.android.ui.theme.RedAccent
+import com.vocap.android.ui.theme.Sheet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -69,10 +104,23 @@ private fun phoneticOf(word: Word, accent: String): String {
     return if (accent == "uk") word.uk.ifBlank { word.us } else word.us.ifBlank { word.uk }
 }
 
+/** 拆分 "n. 保护；节约，保存" → ("n.", "保护；节约，保存") */
+private fun splitPos(s: String): Pair<String, String> {
+    val t = s.trim()
+    val i = t.indexOf(' ')
+    if (i in 1..6) {
+        val head = t.substring(0, i)
+        if (head.endsWith(".") && head.count { it.isLetter() } >= 1) {
+            return head to t.substring(i + 1).trim()
+        }
+    }
+    return "" to t
+}
+
 /**
- * 学习 / 复习页。
- * learn：词卡浏览 → 4 选 1 选释义 → 拼写 → 本组完成。
- * review：回忆卡（显示答案）→ 不认识 / 模糊 / 认识（FSRS 评分）→ 完成。
+ * 学习 / 复习页（深色 · 仿不背单词界面）。
+ * learn：4 选 1 释义 → 上滑释义面板 → 拼写（可关） → 下一个。
+ * review：回忆卡 → 看答案 → 不认识 / 模糊 / 认识（FSRS 评分）。
  */
 @Composable
 fun StudyScreen(vm: AppViewModel, mode: String, onExit: () -> Unit) {
@@ -93,19 +141,21 @@ fun StudyScreen(vm: AppViewModel, mode: String, onExit: () -> Unit) {
         loaded = true
     }
 
-    Box(Modifier.fillMaxSize().background(Color.White)) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF171A23), Bg, Bg)))
+    ) {
         if (!loaded) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = VocapGreen)
+                CircularProgressIndicator(color = Orange)
             }
         } else {
             val s = session
-            if (s == null) {
-                EmptySession(mode, exit)
-            } else if (mode == "review") {
-                ReviewContent(vm, s, exit)
-            } else {
-                LearnContent(vm, s, exit)
+            when {
+                s == null -> EmptySession(mode, exit)
+                mode == "review" -> ReviewContent(vm, s, exit)
+                else -> LearnContent(vm, s, exit)
             }
         }
     }
@@ -116,7 +166,7 @@ private fun EmptySession(mode: String, onExit: () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onExit) {
-                Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Ink)
+                Icon(Icons.Rounded.ArrowBackIosNew, contentDescription = "返回", tint = Ink, modifier = Modifier.size(20.dp))
             }
         }
         Column(
@@ -143,28 +193,211 @@ private fun EmptySession(mode: String, onExit: () -> Unit) {
     }
 }
 
+// ------------------------------------------------------------------ 顶栏与公共组件
+
 @Composable
-private fun StudyTopBar(idx: Int, total: Int, fraction: Float, onBack: () -> Unit) {
+private fun StudyTopBar(
+    idx: Int,
+    total: Int,
+    onBack: () -> Unit,
+    onStar: () -> Unit,
+    onPrefs: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .height(52.dp)
-            .padding(horizontal = 4.dp),
+            .height(54.dp)
+            .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = Ink)
+            Icon(Icons.Rounded.ArrowBackIosNew, contentDescription = "返回", tint = Ink, modifier = Modifier.size(20.dp))
         }
-        LinearProgressIndicator(
-            progress = { ((idx + fraction) / total.coerceAtLeast(1)).coerceIn(0f, 1f) },
-            modifier = Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)),
-            color = VocapGreen,
-            trackColor = Color(0xFFE9EDF0),
-        )
-        Spacer(Modifier.width(12.dp))
-        Text("${minOf(idx + 1, total)}/$total", fontSize = 13.sp, color = InkSub)
-        Spacer(Modifier.width(14.dp))
+        Text("$idx/$total", color = Ink, fontSize = 17.sp, modifier = Modifier.padding(start = 2.dp))
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = onStar) {
+            Icon(Icons.Rounded.StarBorder, contentDescription = "收藏", tint = Ink, modifier = Modifier.size(26.dp))
+        }
+        Box {
+            IconButton(onClick = { menu = true }) {
+                Icon(Icons.Rounded.MoreHoriz, contentDescription = "更多", tint = Ink, modifier = Modifier.size(26.dp))
+            }
+            DropdownMenu(
+                expanded = menu,
+                onDismissRequest = { menu = false },
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF262C3A)),
+            ) {
+                MenuItem("学习偏好", Icons.Rounded.Tune) { menu = false; onPrefs() }
+                MenuItem("沉浸场景", Icons.Rounded.MusicNote) { menu = false }
+                MenuItem("小窍门", Icons.Rounded.Lightbulb) { menu = false }
+                MenuItem("纠错 | 举报", Icons.Rounded.Build) { menu = false }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuItem(text: String, icon: ImageVector, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(text, color = Ink, fontSize = 16.sp) },
+        leadingIcon = { Icon(icon, contentDescription = null, tint = Ink, modifier = Modifier.size(20.dp)) },
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun WordHead(word: Word, accent: String, onSpeak: () -> Unit, fontSize: TextUnit = 52.sp) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        AnimatedContent(
+            targetState = word.text,
+            transitionSpec = {
+                (fadeIn(tween(200)) + slideInVertically { it / 8 }) togetherWith fadeOut(tween(120))
+            },
+            label = "word",
+        ) { w ->
+            Text(w, color = Ink, fontSize = fontSize, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.bouncyClick(onSpeak),
+        ) {
+            Box(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(Card).padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (accent == "uk") "英" else "美", color = InkSub, fontSize = 13.sp)
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = InkSub, modifier = Modifier.size(14.dp))
+                }
+            }
+            val ph = phoneticOf(word, accent)
+            if (ph.isNotEmpty()) {
+                Spacer(Modifier.width(10.dp))
+                Text("/$ph/", color = InkSub, fontSize = 17.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RevealButton(text: String, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.bouncyClick(onClick),
+        ) {
+            Text(text, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(5.dp))
+            Box(Modifier.size(14.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(RedAccent))
+        }
+    }
+}
+
+@Composable
+private fun AnswerSheet(
+    word: Word,
+    accent: String,
+    onSpeak: () -> Unit,
+    onDismiss: () -> Unit,
+    onContinue: () -> Unit,
+) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = state,
+        containerColor = Sheet,
+        dragHandle = {
+            Box(
+                Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .size(36.dp, 4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xFF3A4050))
+            )
+        },
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(word.text, color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (accent == "uk") "英" else "美", color = InkSub, fontSize = 13.sp)
+                        val ph = phoneticOf(word, accent)
+                        if (ph.isNotEmpty()) {
+                            Spacer(Modifier.width(6.dp))
+                            Text("/$ph/", color = InkSub, fontSize = 14.sp)
+                        }
+                    }
+                }
+                IconButton(onClick = onSpeak) {
+                    Icon(Icons.Rounded.VolumeUp, contentDescription = "发音", tint = Orange)
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = InkSub)
+                }
+            }
+            if (word.examples.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                ExampleCard(word.examples.first(), word.text, height = 150.dp)
+            }
+            Spacer(Modifier.height(12.dp))
+            MeaningCard(word.trans, word.enDef)
+            Spacer(Modifier.height(16.dp))
+            VocapPrimaryButton("记住了，继续", onContinue, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun StudyPrefsSheet(vm: AppViewModel, ui: AppUiState, onDismiss: () -> Unit) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = state,
+        containerColor = Sheet,
+        dragHandle = null,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 26.dp)) {
+            Box(Modifier.fillMaxWidth().height(34.dp)) {
+                Text(
+                    "学习偏好",
+                    color = Ink,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+                Box(
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF2A3040))
+                        .bouncyClick(onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = Ink, modifier = Modifier.size(18.dp))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            PrefCard {
+                SwitchRow("混淆项辨析", "显示选择题错误选项词义", ui.showConfusion) { vm.setShowConfusion(it) }
+            }
+            PrefCard {
+                PrefRow("拼写", if (ui.spellEnabled) "全部开启" else "关闭") {
+                    vm.setSpellEnabled(!ui.spellEnabled)
+                }
+                HLine()
+                PrefRow("自动发音", if (ui.autoSpeak) "全部开启" else "关闭") {
+                    vm.setAutoSpeak(!ui.autoSpeak)
+                }
+            }
+        }
     }
 }
 
@@ -172,21 +405,24 @@ private fun StudyTopBar(idx: Int, total: Int, fraction: Float, onBack: () -> Uni
 
 @Composable
 private fun LearnContent(vm: AppViewModel, session: StudySession, onExit: () -> Unit) {
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val ui by vm.ui.collectAsState()
     val accent = ui.accent
     val items = session.items
 
     var idx by remember { mutableIntStateOf(0) }
-    var phase by remember { mutableStateOf("card") } // card | quiz | spell
-    var hadError by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf(-1) }
+    var phase by remember { mutableStateOf("quiz") } // quiz | spell
     var options by remember { mutableStateOf(listOf<String>()) }
+    var selected by remember { mutableIntStateOf(-1) }
+    var revealed by remember { mutableStateOf(false) }
+    var sheetOpen by remember { mutableStateOf(false) }
+    var prefsSheet by remember { mutableStateOf(false) }
+    var hadError by remember { mutableStateOf(false) }
     var spelling by remember { mutableStateOf("") }
     var wrongChar by remember { mutableStateOf<Char?>(null) }
     var shownAnswer by remember { mutableStateOf(false) }
     var doneCount by remember { mutableIntStateOf(0) }
-    var exIndex by remember { mutableIntStateOf(0) }
 
     if (idx >= items.size) {
         DoneContent("本组学习完成", "新学 $doneCount 个单词 · 记得明天来复习", onExit)
@@ -197,8 +433,17 @@ private fun LearnContent(vm: AppViewModel, session: StudySession, onExit: () -> 
     val word = item.word
     val target = word.text.lowercase().filter { it.isLetter() }
 
-    LaunchedEffect(idx, phase) {
-        if ((phase == "card") && vm.ui.value.autoSpeak) vm.speakWord(word)
+    LaunchedEffect(idx) {
+        phase = "quiz"
+        selected = -1
+        revealed = false
+        sheetOpen = false
+        hadError = false
+        spelling = ""
+        shownAnswer = false
+        wrongChar = null
+        options = vm.buildOptions(word, items)
+        if (vm.ui.value.autoSpeak) vm.speakWord(word)
     }
 
     val finishCurrent: () -> Unit = {
@@ -206,31 +451,25 @@ private fun LearnContent(vm: AppViewModel, session: StudySession, onExit: () -> 
             vm.finishLearnWord(word.id, hadError || shownAnswer)
             doneCount += 1
             idx += 1
-            phase = "card"
-            hadError = false
-            selected = -1
-            options = emptyList()
-            spelling = ""
-            shownAnswer = false
-            wrongChar = null
-            exIndex = 0
         }
     }
 
-    val goQuiz: () -> Unit = {
-        scope.launch {
-            options = vm.buildOptions(word, items)
-            selected = -1
-            phase = "quiz"
-        }
-    }
-
-    val goSpell: () -> Unit = {
-        if (target.length <= 1) {
-            finishCurrent()
-        } else {
+    val nextStep: () -> Unit = {
+        sheetOpen = false
+        if (phase == "quiz" && ui.spellEnabled && target.length > 1) {
             spelling = target.take(1)
             phase = "spell"
+        } else {
+            finishCurrent()
+        }
+    }
+
+    val onReveal: () -> Unit = {
+        if (!revealed) {
+            revealed = true
+            sheetOpen = true
+        } else {
+            nextStep()
         }
     }
 
@@ -238,36 +477,107 @@ private fun LearnContent(vm: AppViewModel, session: StudySession, onExit: () -> 
         StudyTopBar(
             idx = idx,
             total = items.size,
-            fraction = when (phase) {
-                "quiz" -> 0.45f
-                "spell" -> 0.8f
-                else -> 0.1f
-            },
             onBack = onExit,
+            onStar = { toast(ctx, "已加入生词本") },
+            onPrefs = { prefsSheet = true },
         )
 
-        when (phase) {
-            "card" -> LearnCard(
-                word = word,
-                accent = accent,
-                exIndex = exIndex,
-                onNextExample = { exIndex++ },
-                onSpeak = { vm.speakWord(word) },
-                onNext = goQuiz,
-            )
-            "quiz" -> LearnQuiz(
-                word = word,
-                accent = accent,
-                options = options,
-                selected = selected,
-                onSelect = { i ->
-                    selected = i
-                    if (options.getOrNull(i) != word.mainTrans) hadError = true
-                },
-                onSpeak = { vm.speakWord(word) },
-                onContinue = goSpell,
-            )
-            else -> LearnSpell(
+        if (phase == "quiz") {
+            Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+                Spacer(Modifier.height(36.dp))
+                WordHead(word = word, accent = accent, onSpeak = { vm.speakWord(word) })
+                Spacer(Modifier.height(44.dp))
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    options.forEachIndexed { i, opt ->
+                        val correct = opt == word.mainTrans
+                        val chosen = i == selected
+                        val bg by animateColorAsState(
+                            targetValue = when {
+                                !revealed -> Card
+                                correct -> GreenAccent.copy(alpha = 0.22f)
+                                chosen -> RedAccent.copy(alpha = 0.22f)
+                                else -> Card
+                            },
+                            animationSpec = tween(220),
+                            label = "optBg",
+                        )
+                        val (pos, body) = splitPos(opt)
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(bg)
+                                .bouncyClick(enabled = !revealed) {
+                                    selected = i
+                                    if (!correct) hadError = true
+                                    revealed = true
+                                    sheetOpen = true
+                                }
+                                .padding(horizontal = 16.dp, vertical = 13.dp)
+                        ) {
+                            if (pos.isNotEmpty()) {
+                                Text(pos, color = InkSub, fontSize = 12.sp)
+                                Spacer(Modifier.height(4.dp))
+                            }
+                            Text(
+                                body,
+                                color = if (revealed && chosen && !correct) RedAccent else Ink,
+                                fontSize = 18.sp,
+                                lineHeight = 25.sp,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+                Spacer(Modifier.height(8.dp))
+                RevealButton(text = if (revealed) "继续" else "看答案", onClick = onReveal)
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "abc",
+                        color = InkSub,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f).bouncyClick {
+                            if (ui.spellEnabled && target.length > 1) {
+                                sheetOpen = false
+                                spelling = target.take(1)
+                                phase = "spell"
+                            } else {
+                                toast(ctx, "可在「学习偏好」中开启拼写")
+                            }
+                        },
+                    )
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.Search,
+                            contentDescription = "查词",
+                            tint = InkSub,
+                            modifier = Modifier.size(24.dp).bouncyClick {
+                                revealed = true
+                                sheetOpen = true
+                            },
+                        )
+                    }
+                    Text(
+                        "熟",
+                        color = InkSub,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f).bouncyClick { finishCurrent() },
+                    )
+                }
+            }
+        } else {
+            LearnSpell(
                 word = word,
                 target = target,
                 spelling = spelling,
@@ -304,180 +614,18 @@ private fun LearnContent(vm: AppViewModel, session: StudySession, onExit: () -> 
             )
         }
     }
-}
 
-@Composable
-private fun LearnCard(
-    word: Word,
-    accent: String,
-    exIndex: Int,
-    onNextExample: () -> Unit,
-    onSpeak: () -> Unit,
-    onNext: () -> Unit,
-) {
-    Box(Modifier.fillMaxSize()) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-        ) {
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(word.text, fontSize = 38.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Spacer(Modifier.height(4.dp))
-                    val ph = phoneticOf(word, accent)
-                    if (ph.isNotEmpty()) {
-                        Text("/$ph/", fontSize = 14.sp, color = InkSub)
-                    }
-                }
-                IconButton(onClick = onSpeak) {
-                    Icon(
-                        Icons.Rounded.VolumeUp,
-                        contentDescription = "发音",
-                        tint = VocapGreenDark,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-
-            if (word.examples.isNotEmpty()) {
-                val ex = word.examples[exIndex % word.examples.size]
-                ExampleCard(ex, word.text)
-                if (word.examples.size > 1) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        Text(
-                            "${exIndex % word.examples.size + 1}/${word.examples.size} · 点击切换",
-                            fontSize = 11.sp,
-                            color = InkSub,
-                            modifier = Modifier.clickable { onNextExample() },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-            }
-
-            MeaningCard(word.trans, word.enDef)
-            Spacer(Modifier.height(16.dp))
-            Text(
-                "词形提示 · ${word.text.length} 个字母",
-                fontSize = 11.sp,
-                color = InkSub,
-            )
-            Spacer(Modifier.height(100.dp))
-        }
-        VocapPrimaryButton(
-            text = "记住了，下一步",
-            onClick = onNext,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp),
+    if (sheetOpen) {
+        AnswerSheet(
+            word = word,
+            accent = accent,
+            onSpeak = { vm.speakWord(word) },
+            onDismiss = { sheetOpen = false },
+            onContinue = { sheetOpen = false; nextStep() },
         )
     }
-}
-
-@Composable
-private fun LearnQuiz(
-    word: Word,
-    accent: String,
-    options: List<String>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    onSpeak: () -> Unit,
-    onContinue: () -> Unit,
-) {
-    val hasAnswer = selected >= 0
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Spacer(Modifier.height(6.dp))
-        Text(word.text, fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Ink)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val ph = phoneticOf(word, accent)
-            if (ph.isNotEmpty()) Text("/$ph/", fontSize = 14.sp, color = InkSub)
-            Spacer(Modifier.width(6.dp))
-            IconButton(onClick = onSpeak, modifier = Modifier.size(30.dp)) {
-                Icon(
-                    Icons.Rounded.VolumeUp,
-                    contentDescription = "发音",
-                    tint = VocapGreenDark,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Text("选出正确的中文释义", fontSize = 12.sp, color = InkSub)
-        Spacer(Modifier.height(10.dp))
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            options.forEachIndexed { i, opt ->
-                val correct = opt == word.mainTrans
-                val chosen = i == selected
-                val bg = when {
-                    !hasAnswer -> Color.White
-                    correct -> VocapGreenSoft
-                    chosen -> Color(0xFFFFEBEB)
-                    else -> Color(0xFFFAFBFC)
-                }
-                val borderColor = when {
-                    !hasAnswer -> Color(0xFFE6E9ED)
-                    correct -> VocapGreen
-                    chosen -> ErrorRed
-                    else -> Color(0xFFEDF0F2)
-                }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(bg)
-                        .border(1.2.dp, borderColor, RoundedCornerShape(14.dp))
-                        .clickable(enabled = !hasAnswer) { onSelect(i) }
-                        .padding(horizontal = 14.dp, vertical = 15.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        ('A' + i).toString(),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = when {
-                            hasAnswer && correct -> VocapGreenDark
-                            hasAnswer && chosen -> ErrorRed
-                            else -> InkSub
-                        },
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        opt,
-                        fontSize = 16.sp,
-                        lineHeight = 22.sp,
-                        color = if (hasAnswer && chosen && !correct) ErrorRed else Ink,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (hasAnswer && correct) {
-                        Icon(
-                            Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = VocapGreen,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-            if (hasAnswer) {
-                Spacer(Modifier.height(4.dp))
-                VocapPrimaryButton(
-                    text = if (options.getOrNull(selected) == word.mainTrans) "继续" else "记下正确释义，继续",
-                    onClick = onContinue,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Spacer(Modifier.height(24.dp))
-        }
+    if (prefsSheet) {
+        StudyPrefsSheet(vm = vm, ui = ui, onDismiss = { prefsSheet = false })
     }
 }
 
@@ -494,9 +642,9 @@ private fun LearnSpell(
     onNext: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Spacer(Modifier.height(4.dp))
-        Text("看中文释义，拼出单词", fontSize = 12.sp, color = InkSub)
         Spacer(Modifier.height(8.dp))
+        Text("看中文释义，拼出单词", fontSize = 12.sp, color = InkSub)
+        Spacer(Modifier.height(10.dp))
 
         if (shownAnswer) {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -509,7 +657,7 @@ private fun LearnSpell(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFFF5F7F9))
+                    .background(Card2)
                     .padding(14.dp)
             ) {
                 word.trans.take(3).forEachIndexed { i, line ->
@@ -541,10 +689,10 @@ private fun LearnSpell(
                         Modifier
                             .size(32.dp, 42.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (filled) Color.White else Color(0xFFF1F3F5))
+                            .background(if (filled) Card2 else Color(0xFF171A22))
                             .border(
                                 1.dp,
-                                if (filled) VocapGreen else Color(0xFFE1E5E9),
+                                if (filled) Orange else Divider,
                                 RoundedCornerShape(8.dp),
                             ),
                         contentAlignment = Alignment.Center,
@@ -582,7 +730,7 @@ private fun LearnSpell(
             Text(
                 "不会？点这里查看答案",
                 fontSize = 12.sp,
-                color = VocapGreenDark,
+                color = Orange,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .clickable { onShowAnswer() },
@@ -605,14 +753,14 @@ private fun SpellKeyboard(onKey: (Char) -> Unit, onBackspace: () -> Unit, wrongC
                             .weight(1f)
                             .height(44.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (isWrong) ErrorRed else Color(0xFFF2F4F6))
+                            .background(if (isWrong) RedAccent else Card)
                             .clickable { onKey(ch) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             ch.uppercase(),
                             fontSize = 16.sp,
-                            color = if (isWrong) Color.White else Ink,
+                            color = Ink,
                             fontWeight = FontWeight.Medium,
                         )
                     }
@@ -626,7 +774,7 @@ private fun SpellKeyboard(onKey: (Char) -> Unit, onBackspace: () -> Unit, wrongC
                     .weight(3f)
                     .height(44.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFFF2F4F6))
+                    .background(Card)
                     .clickable { onBackspace() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -641,6 +789,7 @@ private fun SpellKeyboard(onKey: (Char) -> Unit, onBackspace: () -> Unit, wrongC
 
 @Composable
 private fun ReviewContent(vm: AppViewModel, session: StudySession, onExit: () -> Unit) {
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val ui by vm.ui.collectAsState()
     val accent = ui.accent
@@ -648,6 +797,7 @@ private fun ReviewContent(vm: AppViewModel, session: StudySession, onExit: () ->
 
     var idx by remember { mutableIntStateOf(0) }
     var revealed by remember { mutableStateOf(false) }
+    var prefsSheet by remember { mutableStateOf(false) }
     var doneCount by remember { mutableIntStateOf(0) }
     var requeueCount by remember { mutableIntStateOf(0) }
     var handled by remember { mutableStateOf(false) }
@@ -685,51 +835,44 @@ private fun ReviewContent(vm: AppViewModel, session: StudySession, onExit: () ->
         StudyTopBar(
             idx = idx,
             total = items.size,
-            fraction = if (revealed) 0.7f else 0.1f,
             onBack = onExit,
+            onStar = { toast(ctx, "已加入生词本") },
+            onPrefs = { prefsSheet = true },
         )
 
-        Spacer(Modifier.height(14.dp))
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(word.text, fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Ink)
-            Spacer(Modifier.height(4.dp))
-            val ph = phoneticOf(word, accent)
-            if (ph.isNotEmpty()) Text("/$ph/", fontSize = 14.sp, color = InkSub)
-            Spacer(Modifier.height(6.dp))
-            IconButton(onClick = { vm.speakWord(word) }) {
-                Icon(
-                    Icons.Rounded.VolumeUp,
-                    contentDescription = "发音",
-                    tint = VocapGreenDark,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-        }
-
         if (!revealed) {
+            Spacer(Modifier.height(48.dp))
+            WordHead(word = word, accent = accent, onSpeak = { vm.speakWord(word) })
             Spacer(Modifier.weight(1f))
-            Text("先回想它的意思，再显示答案", fontSize = 12.sp, color = InkSub)
-            Spacer(Modifier.height(14.dp))
-            VocapPrimaryButton("显示答案", { revealed = true }, Modifier.fillMaxWidth())
-            Spacer(Modifier.height(40.dp))
+            RevealButton(text = "看答案", onClick = { revealed = true })
+            Spacer(Modifier.height(44.dp))
         } else {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(16.dp))
+            WordHead(word = word, accent = accent, onSpeak = { vm.speakWord(word) }, fontSize = 40.sp)
+            Spacer(Modifier.height(18.dp))
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 if (word.examples.isNotEmpty()) {
-                    ExampleCard(word.examples.first(), word.text)
-                    Spacer(Modifier.height(14.dp))
+                    ExampleCard(word.examples.first(), word.text, height = 150.dp)
                 }
                 MeaningCard(word.trans, word.enDef, fontSize = 19.sp)
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(4.dp))
             }
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 20.dp),
+                Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                GradeButton("不认识", ErrorRed, Modifier.weight(1f)) { grade(Fsrs.AGAIN) }
-                GradeButton("模糊", Color(0xFFF0A63A), Modifier.weight(1f)) { grade(Fsrs.HARD) }
-                GradeButton("认识", VocapGreen, Modifier.weight(1f)) { grade(Fsrs.GOOD) }
+                GradeButton("不认识", RedAccent, Modifier.weight(1f)) { grade(Fsrs.AGAIN) }
+                GradeButton("模糊", Orange, Modifier.weight(1f)) { grade(Fsrs.HARD) }
+                GradeButton("认识", GreenAccent, Modifier.weight(1f)) { grade(Fsrs.GOOD) }
             }
         }
+    }
+
+    if (prefsSheet) {
+        StudyPrefsSheet(vm = vm, ui = ui, onDismiss = { prefsSheet = false })
     }
 }
 
@@ -738,12 +881,12 @@ private fun GradeButton(text: String, color: Color, modifier: Modifier = Modifie
     Box(
         modifier
             .height(50.dp)
-            .clip(RoundedCornerShape(25.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(color)
-            .clickable { onClick() },
+            .bouncyClick(onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = Color(0xFF14161C), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -755,13 +898,13 @@ private fun DoneContent(title: String, subtitle: String, onExit: () -> Unit) {
     ) {
         Spacer(Modifier.weight(0.8f))
         Box(
-            Modifier.size(84.dp).clip(CircleShape).background(VocapGreenSoft),
+            Modifier.size(84.dp).clip(CircleShape).background(Card2),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 Icons.Rounded.Check,
                 contentDescription = null,
-                tint = VocapGreen,
+                tint = Orange,
                 modifier = Modifier.size(44.dp),
             )
         }
