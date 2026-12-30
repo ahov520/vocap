@@ -2,7 +2,7 @@ package com.vocap.android.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,18 +11,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -33,37 +27,33 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vocap.android.ui.components.Avatar
 import com.vocap.android.ui.components.bgResForBook
-import com.vocap.android.ui.components.toast
-import com.vocap.android.ui.theme.Ink
-import com.vocap.android.ui.theme.OrangeNum
-import com.vocap.android.ui.theme.VocapGreenDark
-import com.vocap.android.util.Dates
+import com.vocap.android.ui.components.bouncyClick
+import com.vocap.android.ui.theme.Bg
+import com.vocap.android.ui.theme.Orange
+import com.vocap.android.ui.theme.RedAccent
 
 /**
- * 首页：全屏风景背景 + 签到卡片 + 词书大标题 + Learn / Review 磨砂卡片。
- * 布局参照「不背单词」安卓版首页。
+ * 深色首页：全屏蓝铃花背景 + 左上头像红点 + 居中大词 + 底部 Learn / Review 磨砂卡。
  */
 @Composable
 fun HomeScreen(
     vm: AppViewModel,
+    onOpenMine: () -> Unit,
     onLearn: () -> Unit,
     onReview: () -> Unit,
-    onOpenDashboard: () -> Unit,
 ) {
     val ui by vm.ui.collectAsState()
-    val home = ui.home ?: return
-    val ctx = LocalContext.current
-
-    Box(Modifier.fillMaxSize()) {
+    val home = ui.home
+    Box(Modifier.fillMaxSize().background(Bg)) {
         Image(
-            painter = painterResource(bgResForBook(home.book.id)),
+            painter = painterResource(bgResForBook(ui.currentBookId)),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
@@ -73,7 +63,12 @@ fun HomeScreen(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color(0x14000000), Color(0x00000000), Color(0x22000000))
+                        listOf(
+                            Color(0x66000000),
+                            Color(0x14000000),
+                            Color(0x1F000000),
+                            Color(0xE0000000),
+                        )
                     )
                 )
         )
@@ -81,154 +76,64 @@ fun HomeScreen(
             Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(horizontal = 18.dp)
+                .padding(horizontal = 20.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Avatar(30.dp)
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = onOpenDashboard) {
-                    Icon(Icons.Rounded.BarChart, contentDescription = "学习数据", tint = Ink)
-                }
-            }
-
-            Spacer(Modifier.weight(0.20f))
-
-            CheckInCard(
-                checkedIn = home.checkedIn,
-                streak = home.streak,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            ) {
-                if (!home.checkedIn) {
-                    vm.checkIn()
-                    toast(ctx, "签到成功")
-                } else {
-                    toast(ctx, "今天已签到")
-                }
-            }
-
-            Spacer(Modifier.height(20.dp))
-            Text(
-                home.book.eng,
-                fontSize = 40.sp,
-                fontWeight = FontWeight.Bold,
-                color = Ink,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                home.book.name,
-                fontSize = 13.sp,
-                color = Ink.copy(alpha = 0.68f),
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
-
-            Spacer(Modifier.weight(0.30f))
-
-            home.wordOfDay?.let { w ->
-                Row(
-                    Modifier.align(Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
+            Spacer(Modifier.height(8.dp))
+            Box {
+                Avatar(44.dp, Modifier.bouncyClick(onOpenMine))
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 8.dp, y = (-6).dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(RedAccent),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        w.text,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Ink.copy(alpha = 0.80f),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    IconButton(onClick = { vm.speakWord(w) }, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            Icons.Rounded.VolumeUp,
-                            contentDescription = "发音",
-                            tint = Ink.copy(alpha = 0.7f),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
+                    Text("1", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
-                Spacer(Modifier.height(8.dp))
             }
-
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(bottom = 70.dp)
             ) {
-                HomeActionCard("Learn", home.learnLeft, Modifier.weight(1f)) {
-                    if (home.learnLeft <= 0) {
-                        toast(
-                            ctx,
-                            if (home.newLeft <= 0) "这本词书的新词已全部学完" else "今日新词已学完，点 Review 复习吧"
-                        )
-                    } else {
-                        onLearn()
-                    }
-                }
-                HomeActionCard("Review", home.dueCount, Modifier.weight(1f)) {
-                    if (home.dueCount <= 0) toast(ctx, "暂无到期复习") else onReview()
-                }
+                val title = home?.wordOfDay?.text ?: home?.book?.eng ?: "Vocap"
+                Text(
+                    title,
+                    color = Color.White,
+                    fontSize = 60.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Serif,
+                    maxLines = 1,
+                    modifier = Modifier.bouncyClick { home?.wordOfDay?.let { vm.speakWord(it) } }
+                )
             }
-            Spacer(Modifier.height(92.dp)) // 给底部导航留出空间
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 104.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlassCard("Learn", home?.newLeft ?: 0, Modifier.weight(1f), onLearn)
+                GlassCard("Review", home?.dueCount ?: 0, Modifier.weight(1f), onReview)
+            }
         }
     }
 }
 
 @Composable
-private fun CheckInCard(
-    checkedIn: Boolean,
-    streak: Int,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
+private fun GlassCard(label: String, num: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
-        modifier = modifier
-            .width(98.dp)
-            .height(104.dp)
+        modifier
+            .bouncyClick(onClick)
             .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.72f))
-            .clickable { onClick() }
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+            .background(Color.White.copy(alpha = 0.13f))
+            .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 16.dp, vertical = 13.dp),
     ) {
-        Icon(
-            if (checkedIn) Icons.Rounded.CheckCircle else Icons.Rounded.CalendarMonth,
-            contentDescription = null,
-            tint = if (checkedIn) VocapGreenDark else Ink.copy(alpha = 0.85f),
-            modifier = Modifier.size(24.dp),
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            if (checkedIn) "已签到" else "签到",
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Ink,
-        )
-        Text(Dates.todayDisplay(), fontSize = 11.sp, color = Ink.copy(alpha = 0.6f))
-        if (checkedIn) {
-            Text("连续 $streak 天", fontSize = 10.sp, color = VocapGreenDark)
-        }
-    }
-}
-
-@Composable
-private fun HomeActionCard(
-    title: String,
-    count: Int,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = modifier
-            .height(90.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.82f))
-            .clickable { onClick() }
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(title, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-        Text(count.toString(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OrangeNum)
+        Text(label, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(2.dp))
+        Text("$num", color = Orange, fontSize = 20.sp, fontWeight = FontWeight.Medium)
     }
 }
