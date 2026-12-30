@@ -2,12 +2,16 @@ package com.vocap.android.ui.components
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -21,17 +25,24 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
@@ -47,10 +58,12 @@ import androidx.compose.ui.unit.sp
 import com.vocap.android.R
 import com.vocap.android.data.BookMeta
 import com.vocap.android.data.Example
+import com.vocap.android.ui.theme.Card2
+import com.vocap.android.ui.theme.Divider
 import com.vocap.android.ui.theme.Ink
 import com.vocap.android.ui.theme.InkSub
+import com.vocap.android.ui.theme.Orange
 import com.vocap.android.ui.theme.VocapGreen
-import com.vocap.android.ui.theme.VocapGreenDark
 
 fun colorFromHex(hex: String): Color {
     return try {
@@ -64,12 +77,24 @@ fun toast(context: Context, message: String) {
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }
 
-/** 首页/例句卡片使用的背景图（按词书 id / 词条分配）。 */
-fun bgResForBook(bookId: String): Int = when (bookId) {
-    "cet4", "ielts", "bec" -> R.drawable.bg_dusk
-    "cet6", "toefl", "chuzhong" -> R.drawable.bg_snow
-    else -> R.drawable.bg_reed
+/** 按下缩小回弹的点击修饰符（丝滑按压反馈）。 */
+fun Modifier.bouncyClick(enabled: Boolean, onClick: () -> Unit): Modifier = composed {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.965f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 650f),
+        label = "pressScale",
+    )
+    this
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
 }
+
+fun Modifier.bouncyClick(onClick: () -> Unit): Modifier = bouncyClick(true, onClick)
+
+/** 首页/例句卡片使用的背景图。 */
+fun bgResForBook(bookId: String): Int = R.drawable.bg_bluebell
 
 fun exampleResForWord(word: String): Int =
     if ((word.hashCode() and 1) == 0) R.drawable.ex_kitchen else R.drawable.ex_rain
@@ -114,7 +139,7 @@ fun ExampleCard(ex: Example, word: String, modifier: Modifier = Modifier, height
             Modifier
                 .matchParentSize()
                 .background(
-                    Brush.verticalGradient(listOf(Color(0x44000000), Color(0xAA000000)))
+                    Brush.verticalGradient(listOf(Color(0x55000000), Color(0xCC000000)))
                 )
         )
         Column(
@@ -177,7 +202,7 @@ fun BookCover(
         modifier
             .size(width, height)
             .clip(RoundedCornerShape(8.dp))
-            .background(Brush.verticalGradient(listOf(c.copy(alpha = 0.92f), c))),
+            .background(Brush.verticalGradient(listOf(c.copy(alpha = 0.95f), c))),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -196,13 +221,12 @@ fun BookCover(
                 letterSpacing = 1.sp,
             )
         }
-        // 书脊装饰
         Box(
             Modifier
                 .align(Alignment.CenterStart)
                 .width(4.dp)
                 .height(height)
-                .background(Color.Black.copy(alpha = 0.10f))
+                .background(Color.Black.copy(alpha = 0.16f))
         )
     }
 }
@@ -218,12 +242,12 @@ fun VocapPrimaryButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.height(52.dp),
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = VocapGreen,
-            contentColor = Color.White,
-            disabledContainerColor = Color(0xFFD9DEE3),
-            disabledContentColor = Color.White,
+            containerColor = Orange,
+            contentColor = Color(0xFF1A1200),
+            disabledContainerColor = Color(0xFF3A3F4B),
+            disabledContentColor = InkSub,
         ),
     ) {
         Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -231,15 +255,15 @@ fun VocapPrimaryButton(
 }
 
 @Composable
-fun Avatar(size: Dp = 30.dp) {
+fun Avatar(size: Dp = 30.dp, modifier: Modifier = Modifier) {
     Box(
-        Modifier
+        modifier
             .size(size)
             .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(Color(0xFF2ED3A3), VocapGreenDark))),
+            .background(Brush.linearGradient(listOf(Color(0xFFF8DFA0), Color(0xFFE9BE62)))),
         contentAlignment = Alignment.Center,
     ) {
-        Text("V", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.45f).sp)
+        Text("V", color = Color(0xFF3A2A08), fontWeight = FontWeight.Bold, fontSize = (size.value * 0.45f).sp)
     }
 }
 
@@ -265,7 +289,7 @@ fun MeaningCard(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFFF5F7F9))
+            .background(Card2)
             .padding(16.dp)
     ) {
         trans.forEachIndexed { index, line ->
@@ -280,11 +304,77 @@ fun MeaningCard(
 }
 
 @Composable
-fun HLine(modifier: Modifier = Modifier, color: Color = Color(0xFFEDF0F2)) {
+fun HLine(modifier: Modifier = Modifier, color: Color = Divider) {
     Box(
         modifier
             .fillMaxWidth()
             .height(1.dp)
             .background(color)
     )
+}
+
+// —— 深色设置页通用行 ——
+
+@Composable
+fun PrefCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Card2)
+            .padding(horizontal = 16.dp, vertical = 2.dp),
+        content = content,
+    )
+}
+
+@Composable
+fun PrefRow(title: String, value: String = "", showArrow: Boolean = false, onClick: () -> Unit = {}) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .bouncyClick(onClick)
+            .padding(vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, color = Ink, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        if (value.isNotBlank()) Text(value, color = InkSub, fontSize = 15.sp)
+        if (showArrow) {
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = InkSub,
+                modifier = Modifier.padding(start = 4.dp).size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun SwitchRow(title: String, sub: String? = null, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Ink, fontSize = 16.sp)
+            if (sub != null) {
+                Text(sub, color = InkSub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChecked,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = Orange,
+                checkedBorderColor = Color.Transparent,
+                uncheckedThumbColor = Color(0xFFE3E7EE),
+                uncheckedTrackColor = Color(0xFF3A4050),
+                uncheckedBorderColor = Color.Transparent,
+            ),
+        )
+    }
 }
