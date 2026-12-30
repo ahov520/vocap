@@ -42,7 +42,7 @@ jobs:
 
       - name: Restore bundled assets (dictionaries, images)
         run: |
-          curl -L --fail --retry 3 -o /tmp/vocap_assets.zip "https://aka.doubaocdn.com/s/UQip7X0ube"
+          curl -L --fail --retry 3 -o /tmp/vocap_assets.zip "https://aka.doubaocdn.com/s/E15wiAQXk3"
           unzip -o -q /tmp/vocap_assets.zip -d android
 
       - name: Build Debug APK

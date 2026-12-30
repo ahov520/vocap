@@ -31,6 +31,9 @@ data class AppUiState(
     val dailyTarget: Int = 20,
     val accent: String = "us",
     val autoSpeak: Boolean = true,
+    val spellEnabled: Boolean = true,
+    val showConfusion: Boolean = true,
+    val listenChoice: Boolean = false,
 )
 
 private data class DataBundle(
@@ -75,6 +78,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 dailyTarget = repo.prefs.dailyTarget,
                 accent = repo.prefs.accent,
                 autoSpeak = repo.prefs.autoSpeak,
+                spellEnabled = repo.prefs.spellEnabled,
+                showConfusion = repo.prefs.showConfusion,
+                listenChoice = repo.prefs.listenChoice,
             )
         }
     }
@@ -112,6 +118,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setAutoSpeak(enabled: Boolean) {
         repo.prefs.autoSpeak = enabled
         _ui.value = _ui.value.copy(autoSpeak = enabled)
+    }
+
+    fun setSpellEnabled(enabled: Boolean) {
+        repo.prefs.spellEnabled = enabled
+        _ui.value = _ui.value.copy(spellEnabled = enabled)
+    }
+
+    fun setShowConfusion(enabled: Boolean) {
+        repo.prefs.showConfusion = enabled
+        _ui.value = _ui.value.copy(showConfusion = enabled)
+    }
+
+    fun setListenChoice(enabled: Boolean) {
+        repo.prefs.listenChoice = enabled
+        _ui.value = _ui.value.copy(listenChoice = enabled)
     }
 
     fun addDuration(seconds: Int) {

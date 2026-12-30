@@ -23,4 +23,19 @@ class Prefs(context: Context) {
     var autoSpeak: Boolean
         get() = sp.getBoolean("auto_speak", true)
         set(value) = sp.edit().putBoolean("auto_speak", value).apply()
+
+    /** 拼写题型开关。 */
+    var spellEnabled: Boolean
+        get() = sp.getBoolean("spell_enabled", true)
+        set(value) = sp.edit().putBoolean("spell_enabled", value).apply()
+
+    /** 混淆项辨析：显示选择题错误选项词义。 */
+    var showConfusion: Boolean
+        get() = sp.getBoolean("show_confusion", true)
+        set(value) = sp.edit().putBoolean("show_confusion", value).apply()
+
+    /** 听音选义题型。 */
+    var listenChoice: Boolean
+        get() = sp.getBoolean("listen_choice", false)
+        set(value) = sp.edit().putBoolean("listen_choice", value).apply()
 }
