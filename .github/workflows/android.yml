@@ -7,6 +7,11 @@ on:
       - 'android/**'
       - '.github/workflows/android.yml'
 
+# 同一时间只保留最新一次构建，避免旧提交的并发产物覆盖 Release
+concurrency:
+  group: android-release
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -66,5 +71,3 @@ jobs:
           body: |
             Vocap Android 自动构建 APK（GitHub Actions）。
             提交：${{ github.sha }}
-
-# rebuild trigger: 第三轮最终版
