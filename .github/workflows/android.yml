@@ -66,3 +66,5 @@ jobs:
           body: |
             Vocap Android 自动构建 APK（GitHub Actions）。
             提交：${{ github.sha }}
+
+# rebuild trigger: 第三轮最终版
