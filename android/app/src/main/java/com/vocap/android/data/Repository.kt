@@ -207,6 +207,27 @@ class Repository(context: Context) {
         return out.shuffled()
     }
 
+    /** 与 buildOptions 相同的选法，但带上每个选项来源的单词（混淆项辨析用）。 */
+    fun buildOptionItems(word: Word, items: List<StudyItem>): List<OptionItem> {
+        val correct = word.mainTrans
+        val out = ArrayList<OptionItem>()
+        out.add(OptionItem(correct, word.text))
+        val pool = items.map { it.word }.shuffled() + items.map { it.word }
+        for (w in pool) {
+            if (out.size >= 4) break
+            if (w.id == word.id) continue
+            val t = w.mainTrans
+            if (t.isNotBlank() && t != correct && out.none { it.text == t }) out.add(OptionItem(t, w.text))
+        }
+        if (out.size < 4) {
+            for (t in db.randomTrans(word.bookId, correct, 6)) {
+                if (out.size >= 4) break
+                if (t != correct && out.none { it.text == t }) out.add(OptionItem(t, ""))
+            }
+        }
+        return out.shuffled()
+    }
+
     /** 学习完一个新词：全对 -> Good，有过错误 -> Hard。 */
     fun finishLearnWord(wordId: Long, hadError: Boolean) {
         val now = System.currentTimeMillis()

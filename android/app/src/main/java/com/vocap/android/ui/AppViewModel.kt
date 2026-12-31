@@ -7,6 +7,7 @@ import com.vocap.android.data.BookMeta
 import com.vocap.android.data.BookProgress
 import com.vocap.android.data.CalendarDay
 import com.vocap.android.data.HomeSummary
+import com.vocap.android.data.OptionItem
 import com.vocap.android.data.Repository
 import com.vocap.android.data.StatsSummary
 import com.vocap.android.data.StudyItem
@@ -34,6 +35,7 @@ data class AppUiState(
     val spellEnabled: Boolean = true,
     val showConfusion: Boolean = true,
     val listenChoice: Boolean = false,
+    val scene: String = "bluebell",
 )
 
 private data class DataBundle(
@@ -81,6 +83,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 spellEnabled = repo.prefs.spellEnabled,
                 showConfusion = repo.prefs.showConfusion,
                 listenChoice = repo.prefs.listenChoice,
+                scene = repo.prefs.scene,
             )
         }
     }
@@ -135,6 +138,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _ui.value = _ui.value.copy(listenChoice = enabled)
     }
 
+    fun setScene(scene: String) {
+        repo.prefs.scene = scene
+        _ui.value = _ui.value.copy(scene = scene)
+    }
+
     fun addDuration(seconds: Int) {
         viewModelScope.launch(Dispatchers.IO) { repo.addDuration(seconds) }
     }
@@ -146,6 +154,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun buildOptions(word: Word, items: List<StudyItem>): List<String> =
         withContext(Dispatchers.IO) { repo.buildOptions(word, items) }
+
+    suspend fun buildOptionItems(word: Word, items: List<StudyItem>): List<OptionItem> =
+        withContext(Dispatchers.IO) { repo.buildOptionItems(word, items) }
 
     suspend fun finishLearnWord(wordId: Long, hadError: Boolean) = withContext(Dispatchers.IO) {
         repo.finishLearnWord(wordId, hadError)

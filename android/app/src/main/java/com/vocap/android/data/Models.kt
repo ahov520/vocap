@@ -109,3 +109,6 @@ data class StudySession(
     val mode: String,
     val items: MutableList<StudyItem>,
 )
+
+/** 选择题选项：中文释义 + 来源单词（用于「混淆项辨析」显示混淆词）。 */
+data class OptionItem(val text: String, val word: String = "")

@@ -38,4 +38,9 @@ class Prefs(context: Context) {
     var listenChoice: Boolean
         get() = sp.getBoolean("listen_choice", false)
         set(value) = sp.edit().putBoolean("listen_choice", value).apply()
+
+    /** 沉浸场景背景：bluebell / dusk / snow / reed */
+    var scene: String
+        get() = sp.getString("scene", "bluebell") ?: "bluebell"
+        set(value) = sp.edit().putString("scene", value).apply()
 }
