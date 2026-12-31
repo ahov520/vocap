@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -42,6 +43,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -95,6 +97,14 @@ fun Modifier.bouncyClick(onClick: () -> Unit): Modifier = bouncyClick(true, onCl
 
 /** 首页/例句卡片使用的背景图。 */
 fun bgResForBook(bookId: String): Int = R.drawable.bg_bluebell
+
+/** 沉浸场景背景图（首页 / 学习页共用）。 */
+fun sceneResFor(scene: String): Int = when (scene) {
+    "dusk" -> R.drawable.bg_dusk
+    "snow" -> R.drawable.bg_snow
+    "reed" -> R.drawable.bg_reed
+    else -> R.drawable.bg_bluebell
+}
 
 fun exampleResForWord(word: String): Int =
     if ((word.hashCode() and 1) == 0) R.drawable.ex_kitchen else R.drawable.ex_rain
@@ -202,7 +212,16 @@ fun BookCover(
         modifier
             .size(width, height)
             .clip(RoundedCornerShape(8.dp))
-            .background(Brush.verticalGradient(listOf(c.copy(alpha = 0.95f), c))),
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.35f).compositeOver(c),
+                        c.copy(alpha = 0.96f),
+                        c.copy(alpha = 0.82f),
+                    )
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

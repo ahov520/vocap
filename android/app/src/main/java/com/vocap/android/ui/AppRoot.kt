@@ -1,6 +1,8 @@
 package com.vocap.android.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -110,6 +113,11 @@ private fun BottomBar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modif
             verticalAlignment = Alignment.CenterVertically,
         ) {
             icons.forEachIndexed { i, icon ->
+                val scale by animateFloatAsState(
+                    targetValue = if (i == tab) 1.18f else 1f,
+                    animationSpec = spring(dampingRatio = 0.45f, stiffness = 500f),
+                    label = "tabScale",
+                )
                 Box(
                     Modifier
                         .weight(1f)
@@ -121,7 +129,12 @@ private fun BottomBar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modif
                         icon,
                         contentDescription = labels[i],
                         tint = if (i == tab) Color.White else Color.White.copy(alpha = 0.5f),
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier
+                            .size(28.dp)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            },
                     )
                 }
             }
