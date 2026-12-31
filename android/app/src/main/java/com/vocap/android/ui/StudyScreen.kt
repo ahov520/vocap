@@ -7,11 +7,19 @@ package com.vocap.android.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,25 +75,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import com.vocap.android.data.Fsrs
+import com.vocap.android.data.OptionItem
 import com.vocap.android.data.StudyItem
 import com.vocap.android.data.StudySession
 import com.vocap.android.data.Word
 import com.vocap.android.ui.components.ExampleCard
-import com.vocap.android.ui.components.HLine
 import com.vocap.android.ui.components.MeaningCard
-import com.vocap.android.ui.components.PrefCard
-import com.vocap.android.ui.components.PrefRow
-import com.vocap.android.ui.components.SwitchRow
 import com.vocap.android.ui.components.VocapPrimaryButton
 import com.vocap.android.ui.components.bouncyClick
+import com.vocap.android.ui.components.sceneResFor
 import com.vocap.android.ui.components.toast
 import com.vocap.android.ui.theme.Bg
 import com.vocap.android.ui.theme.Card
@@ -141,11 +150,10 @@ fun StudyScreen(vm: AppViewModel, mode: String, onExit: () -> Unit) {
         loaded = true
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF171A23), Bg, Bg)))
-    ) {
+    val ui by vm.ui.collectAsState()
+
+    Box(Modifier.fillMaxSize().background(Bg)) {
+        SceneBackdrop(ui.scene)
         if (!loaded) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Orange)
@@ -158,6 +166,60 @@ fun StudyScreen(vm: AppViewModel, mode: String, onExit: () -> Unit) {
                 else -> LearnContent(vm, s, exit)
             }
         }
+    }
+}
+
+/** 学习页底图：与首页一致的沉浸场景 + 渐变压暗，保证正文可读。 */
+@Composable
+private fun SceneBackdrop(scene: String) {
+    Box(Modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(sceneResFor(scene)),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xE60B0C0F),
+                            Color(0xBF0B0C0F),
+                            Color(0xE60B0C0F),
+                            Color(0xFA0B0C0F),
+                        )
+                    )
+                )
+        )
+    }
+}
+
+/** 听音选义模式：不显示单词拼写，只给一个大喇叭按钮。 */
+@Composable
+private fun ListenHead(onSpeak: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(96.dp)
+                .clip(CircleShape)
+                .background(Card)
+                .bouncyClick(onSpeak),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.VolumeUp,
+                contentDescription = "播放",
+                tint = Orange,
+                modifier = Modifier.size(42.dp),
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("听发音，选出正确释义", color = InkSub, fontSize = 15.sp)
     }
 }
 
@@ -196,60 +258,6 @@ private fun EmptySession(mode: String, onExit: () -> Unit) {
 // ------------------------------------------------------------------ 顶栏与公共组件
 
 @Composable
-private fun StudyTopBar(
-    idx: Int,
-    total: Int,
-    onBack: () -> Unit,
-    onStar: () -> Unit,
-    onPrefs: () -> Unit,
-) {
-    var menu by remember { mutableStateOf(false) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .height(54.dp)
-            .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.Rounded.ArrowBackIosNew, contentDescription = "返回", tint = Ink, modifier = Modifier.size(20.dp))
-        }
-        Text("$idx/$total", color = Ink, fontSize = 17.sp, modifier = Modifier.padding(start = 2.dp))
-        Spacer(Modifier.weight(1f))
-        IconButton(onClick = onStar) {
-            Icon(Icons.Rounded.StarBorder, contentDescription = "收藏", tint = Ink, modifier = Modifier.size(26.dp))
-        }
-        Box {
-            IconButton(onClick = { menu = true }) {
-                Icon(Icons.Rounded.MoreHoriz, contentDescription = "更多", tint = Ink, modifier = Modifier.size(26.dp))
-            }
-            DropdownMenu(
-                expanded = menu,
-                onDismissRequest = { menu = false },
-                modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF262C3A)),
-            ) {
-                MenuItem("学习偏好", Icons.Rounded.Tune) { menu = false; onPrefs() }
-                MenuItem("沉浸场景", Icons.Rounded.MusicNote) { menu = false }
-                MenuItem("小窍门", Icons.Rounded.Lightbulb) { menu = false }
-                MenuItem("纠错 | 举报", Icons.Rounded.Build) { menu = false }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MenuItem(text: String, icon: ImageVector, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(text, color = Ink, fontSize = 16.sp) },
-        leadingIcon = { Icon(icon, contentDescription = null, tint = Ink, modifier = Modifier.size(20.dp)) },
-        onClick = onClick,
-    )
-}
-
-@Composable
 private fun WordHead(word: Word, accent: String, onSpeak: () -> Unit, fontSize: TextUnit = 52.sp) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         AnimatedContent(
@@ -286,6 +294,12 @@ private fun WordHead(word: Word, accent: String, onSpeak: () -> Unit, fontSize: 
 
 @Composable
 private fun RevealButton(text: String, onClick: () -> Unit) {
+    val pulse by rememberInfiniteTransition(label = "dot").animateFloat(
+        initialValue = 0.65f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "pulse",
+    )
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -293,7 +307,16 @@ private fun RevealButton(text: String, onClick: () -> Unit) {
         ) {
             Text(text, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(5.dp))
-            Box(Modifier.size(14.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(RedAccent))
+            Box(
+                Modifier
+                    .size(14.dp, 4.dp)
+                    .graphicsLayer {
+                        alpha = pulse
+                        scaleX = 0.8f + 0.2f * pulse
+                    }
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(RedAccent)
+            )
         }
     }
 }
@@ -354,53 +377,6 @@ private fun AnswerSheet(
     }
 }
 
-@Composable
-private fun StudyPrefsSheet(vm: AppViewModel, ui: AppUiState, onDismiss: () -> Unit) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = state,
-        containerColor = Sheet,
-        dragHandle = null,
-    ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 26.dp)) {
-            Box(Modifier.fillMaxWidth().height(34.dp)) {
-                Text(
-                    "学习偏好",
-                    color = Ink,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-                Box(
-                    Modifier
-                        .align(Alignment.CenterEnd)
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF2A3040))
-                        .bouncyClick(onDismiss),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = Ink, modifier = Modifier.size(18.dp))
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            PrefCard {
-                SwitchRow("混淆项辨析", "显示选择题错误选项词义", ui.showConfusion) { vm.setShowConfusion(it) }
-            }
-            PrefCard {
-                PrefRow("拼写", if (ui.spellEnabled) "全部开启" else "关闭") {
-                    vm.setSpellEnabled(!ui.spellEnabled)
-                }
-                HLine()
-                PrefRow("自动发音", if (ui.autoSpeak) "全部开启" else "关闭") {
-                    vm.setAutoSpeak(!ui.autoSpeak)
-                }
-            }
-        }
-    }
-}
-
 // ------------------------------------------------------------------ 学习流程
 
 @Composable
@@ -413,11 +389,11 @@ private fun LearnContent(vm: AppViewModel, session: StudySession, onExit: () -> 
 
     var idx by remember { mutableIntStateOf(0) }
     var phase by remember { mutableStateOf("quiz") } // quiz | spell
-    var options by remember { mutableStateOf(listOf<String>()) }
+    var options by remember { mutableStateOf(emptyList<OptionItem>()) }
+    var optionsShown by remember { mutableStateOf(false) }
     var selected by remember { mutableIntStateOf(-1) }
     var revealed by remember { mutableStateOf(false) }
     var sheetOpen by remember { mutableStateOf(false) }
-    var prefsSheet by remember { mutableStateOf(false) }
     var hadError by remember { mutableStateOf(false) }
     var spelling by remember { mutableStateOf("") }
     var wrongChar by remember { mutableStateOf<Char?>(null) }
@@ -435,6 +411,7 @@ private fun LearnContent(vm: AppViewModel, session: StudySession, onExit: () -> 
 
     LaunchedEffect(idx) {
         phase = "quiz"
+        optionsShown = false
         selected = -1
         revealed = false
         sheetOpen = false
@@ -442,8 +419,10 @@ private fun LearnContent(vm: AppViewModel, session: StudySession, onExit: () -> 
         spelling = ""
         shownAnswer = false
         wrongChar = null
-        options = vm.buildOptions(word, items)
+        options = emptyList()
+        options = vm.buildOptionItems(word, items)
         if (vm.ui.value.autoSpeak) vm.speakWord(word)
+        optionsShown = true
     }
 
     val finishCurrent: () -> Unit = {
@@ -475,17 +454,23 @@ private fun LearnContent(vm: AppViewModel, session: StudySession, onExit: () -> 
 
     Column(Modifier.fillMaxSize()) {
         StudyTopBar(
+            vm = vm,
+            ui = ui,
             idx = idx,
             total = items.size,
+            word = word,
             onBack = onExit,
             onStar = { toast(ctx, "已加入生词本") },
-            onPrefs = { prefsSheet = true },
         )
 
         if (phase == "quiz") {
             Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
                 Spacer(Modifier.height(36.dp))
-                WordHead(word = word, accent = accent, onSpeak = { vm.speakWord(word) })
+                if (ui.listenChoice && !revealed) {
+                    ListenHead(onSpeak = { vm.speakWord(word) })
+                } else {
+                    WordHead(word = word, accent = accent, onSpeak = { vm.speakWord(word) })
+                }
                 Spacer(Modifier.height(44.dp))
                 Column(
                     Modifier
@@ -495,8 +480,17 @@ private fun LearnContent(vm: AppViewModel, session: StudySession, onExit: () -> 
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     options.forEachIndexed { i, opt ->
-                        val correct = opt == word.mainTrans
+                        val correct = opt.text == word.mainTrans
                         val chosen = i == selected
+                        val appear by animateFloatAsState(
+                            targetValue = if (optionsShown) 1f else 0f,
+                            animationSpec = tween(
+                                durationMillis = 260,
+                                delayMillis = i * 45,
+                                easing = LinearOutSlowInEasing,
+                            ),
+                            label = "optAppear",
+                        )
                         val bg by animateColorAsState(
                             targetValue = when {
                                 !revealed -> Card
@@ -507,10 +501,14 @@ private fun LearnContent(vm: AppViewModel, session: StudySession, onExit: () -> 
                             animationSpec = tween(220),
                             label = "optBg",
                         )
-                        val (pos, body) = splitPos(opt)
+                        val (pos, body) = splitPos(opt.text)
                         Column(
                             Modifier
                                 .fillMaxWidth()
+                                .graphicsLayer {
+                                    alpha = appear
+                                    translationY = (1f - appear) * 28f
+                                }
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(bg)
                                 .bouncyClick(enabled = !revealed) {
@@ -531,6 +529,10 @@ private fun LearnContent(vm: AppViewModel, session: StudySession, onExit: () -> 
                                 fontSize = 18.sp,
                                 lineHeight = 25.sp,
                             )
+                            if (revealed && ui.showConfusion && !correct && opt.word.isNotBlank()) {
+                                Spacer(Modifier.height(5.dp))
+                                Text("混淆词 · ${opt.word}", color = InkSub, fontSize = 12.sp)
+                            }
                         }
                     }
                     Spacer(Modifier.height(4.dp))
@@ -572,7 +574,10 @@ private fun LearnContent(vm: AppViewModel, session: StudySession, onExit: () -> 
                         color = InkSub,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f).bouncyClick { finishCurrent() },
+                        modifier = Modifier.weight(1f).bouncyClick {
+                            toast(ctx, "已标记为熟词")
+                            finishCurrent()
+                        },
                     )
                 }
             }
@@ -623,9 +628,6 @@ private fun LearnContent(vm: AppViewModel, session: StudySession, onExit: () -> 
             onDismiss = { sheetOpen = false },
             onContinue = { sheetOpen = false; nextStep() },
         )
-    }
-    if (prefsSheet) {
-        StudyPrefsSheet(vm = vm, ui = ui, onDismiss = { prefsSheet = false })
     }
 }
 
@@ -797,7 +799,6 @@ private fun ReviewContent(vm: AppViewModel, session: StudySession, onExit: () ->
 
     var idx by remember { mutableIntStateOf(0) }
     var revealed by remember { mutableStateOf(false) }
-    var prefsSheet by remember { mutableStateOf(false) }
     var doneCount by remember { mutableIntStateOf(0) }
     var requeueCount by remember { mutableIntStateOf(0) }
     var handled by remember { mutableStateOf(false) }
@@ -833,16 +834,22 @@ private fun ReviewContent(vm: AppViewModel, session: StudySession, onExit: () ->
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         StudyTopBar(
+            vm = vm,
+            ui = ui,
             idx = idx,
             total = items.size,
+            word = word,
             onBack = onExit,
             onStar = { toast(ctx, "已加入生词本") },
-            onPrefs = { prefsSheet = true },
         )
 
         if (!revealed) {
             Spacer(Modifier.height(48.dp))
-            WordHead(word = word, accent = accent, onSpeak = { vm.speakWord(word) })
+            if (ui.listenChoice) {
+                ListenHead(onSpeak = { vm.speakWord(word) })
+            } else {
+                WordHead(word = word, accent = accent, onSpeak = { vm.speakWord(word) })
+            }
             Spacer(Modifier.weight(1f))
             RevealButton(text = "看答案", onClick = { revealed = true })
             Spacer(Modifier.height(44.dp))
@@ -871,9 +878,6 @@ private fun ReviewContent(vm: AppViewModel, session: StudySession, onExit: () ->
         }
     }
 
-    if (prefsSheet) {
-        StudyPrefsSheet(vm = vm, ui = ui, onDismiss = { prefsSheet = false })
-    }
 }
 
 @Composable
@@ -892,13 +896,33 @@ private fun GradeButton(text: String, color: Color, modifier: Modifier = Modifie
 
 @Composable
 private fun DoneContent(title: String, subtitle: String, onExit: () -> Unit) {
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val pop by animateFloatAsState(
+        targetValue = if (entered) 1f else 0.6f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 380f),
+        label = "donePop",
+    )
+    val fade by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(360),
+        label = "doneFade",
+    )
     Column(
         Modifier.fillMaxSize().statusBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.weight(0.8f))
         Box(
-            Modifier.size(84.dp).clip(CircleShape).background(Card2),
+            Modifier
+                .size(84.dp)
+                .graphicsLayer {
+                    scaleX = pop
+                    scaleY = pop
+                    alpha = fade
+                }
+                .clip(CircleShape)
+                .background(Card2),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -909,9 +933,14 @@ private fun DoneContent(title: String, subtitle: String, onExit: () -> Unit) {
             )
         }
         Spacer(Modifier.height(20.dp))
-        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
-        Spacer(Modifier.height(8.dp))
-        Text(subtitle, fontSize = 14.sp, color = InkSub)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.graphicsLayer { alpha = fade },
+        ) {
+            Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Spacer(Modifier.height(8.dp))
+            Text(subtitle, fontSize = 14.sp, color = InkSub)
+        }
         Spacer(Modifier.height(28.dp))
         VocapPrimaryButton(
             "完成",
